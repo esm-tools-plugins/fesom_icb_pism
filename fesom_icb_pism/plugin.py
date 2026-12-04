@@ -61,6 +61,29 @@ def _fget(config, key, default=None):
     return _plain(config["fesom"].get(key, default))
 
 
+def _leg_years(config):
+    """
+    icb_leg_years (off by default): the FESOM leg in whole years. Set, every
+    year of the leg gets one year of discharge as icebergs, released in that
+    year; unset, one year of discharge is released in the first year of the
+    leg, whatever its length. Checked against the leg esm_tools runs, so a
+    mismatch stops here instead of seeding the wrong amount.
+    """
+    value = _fget(config, "icb_leg_years")
+    if value in (None, "", False):
+        return None
+    n = int(value)
+    general = config["general"]
+    for key, want in (("nyear", n), ("nmonth", 0), ("nday", 0)):
+        got = _plain(general.get(key))
+        if got not in (None, "") and int(got) != want:
+            raise ValueError(
+                f"fesom_icb_pism: icb_leg_years = {n} needs a leg of {n} whole "
+                f"years, but general.{key} = {got}"
+            )
+    return n
+
+
 def _seed(config):
     date = config["general"]["current_date"]
     return seed_from_date(date.year, date.month)
@@ -134,6 +157,9 @@ def update_icebergs(config):
             # smaller than icb_seasonal_max_area km2; larger ones on any day)
             calving_season=_fget(config, "icb_calving_season"),
             seasonal_max_area=_fget(config, "icb_seasonal_max_area", 10.0),
+            # legs of several years: one iceberg set per year (opt-in)
+            leg_years=_leg_years(config),
+            leapyear=bool(_fget(config, "leapyear", False)),
         )
         # per disch_file: a single value for all files, or a list in the order
         # of disch_file (e.g. ibareamax: [10000, 400] for [sh, greenland]).

@@ -86,6 +86,12 @@ def main(argv=None):
     p.add_argument("--seasonal-max-area", type=float, default=10.0,
                    help="iceberg objects smaller than this [km2] follow the season, "
                         "larger ones are released on any day")
+    p.add_argument("--leg-years", type=int, default=None,
+                   help="length of the FESOM leg in whole years: one iceberg set per year, "
+                        "released in that year (default: one year of discharge, released "
+                        "in the first year of the leg)")
+    p.add_argument("--leapyear", type=int, choices=(0, 1), default=1,
+                   help="FESOM's include_fleapyear, for the day offsets of --leg-years")
     p.add_argument("--num-file", default=None,
                    help="where to write the carried-over count, default <out-dir>/num_non_melted_icb_file")
     a = p.parse_args(argv)
@@ -120,6 +126,8 @@ def main(argv=None):
         carry_file=a.carry_file,
         calving_season=a.calving_season,
         seasonal_max_area=a.seasonal_max_area,
+        leg_years=a.leg_years,
+        leapyear=bool(a.leapyear),
     )
 
     carried = count_restart_icebergs(a.restart)

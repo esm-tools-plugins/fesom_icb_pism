@@ -15,6 +15,34 @@ def seed_from_date(year, month):
     return int(f"{int(year)}{int(month)}")
 
 
+def days_in_year(year, leapyear=True):
+    """Length of a model year in days, with FESOM's leap year rule
+    (include_fleapyear, Gregorian)."""
+    year = int(year)
+    leap = (year % 4 == 0 and year % 100 != 0) or year % 400 == 0
+    return 366 if (leapyear and leap) else 365
+
+
+def leg_years_plan(year, leg_years, leapyear=True):
+    """
+    (year, calving_day_offset, calving_day_span) for each year of a leg of
+    leg_years whole years starting with year. The offset is the number of days
+    before that year in the leg, the span the days its release season covers:
+    the whole year, except the last day of the leg, which stays free because
+    FESOM calves on istep > step_per_day * calving_day.
+    """
+    leg_years = int(leg_years)
+    if leg_years < 1:
+        raise ValueError(f"fesom_icb_pism: leg_years must be 1 or more, not {leg_years}")
+    plan, offset = [], 0
+    for k in range(leg_years):
+        y = int(year) + k
+        n = days_in_year(y, leapyear)
+        plan.append((y, float(offset), float(n - 1 if k == leg_years - 1 else n)))
+        offset += n
+    return plan
+
+
 def count_restart_icebergs(restart_file):
     """
     Number of icebergs carried over in an iceberg.restart.ISM (one per line),
@@ -73,6 +101,8 @@ def generate_iceberg_set(
     carry_file=None,
     calving_season=None,
     seasonal_max_area=10.0,
+    leg_years=None,
+    leapyear=True,
 ):
     """
     Write icb_{longitude,latitude,length,height,scaling,felem,calving_day}.dat
@@ -80,6 +110,14 @@ def generate_iceberg_set(
     ice sheet, with basin_file of the same shape). domain, ibareamax,
     max_berg_years and geometry_file take one value or one per file.
     Returns the number of iceberg records written.
+
+    leg_years None: one year of discharge, released in the first year of the
+    leg, whatever its length (as before). leg_years N: the leg is N whole
+    years from year. Each year gets a set of its own (one year of discharge,
+    its own seed and carry-over), released in that year, so the ocean gets the
+    discharge rate in every year of the leg. The first year uses seed, the
+    later ones seed_from_date(year, 1), the seed a leg starting in that year
+    would use. leapyear follows FESOM's include_fleapyear.
     """
     from .icb_apply_distribution_functions import IcebergCalving
 
@@ -105,42 +143,52 @@ def generate_iceberg_set(
     if carry_file is None:
         carry_file = os.path.join(out_dir, "icb_carry_over.json")
 
+    if leg_years is None:
+        plan = [(int(year) if year is not None else None, 0.0, 364.0)]
+    else:
+        plan = leg_years_plan(year, leg_years, leapyear)
+        print(f" * leg of {len(plan)} year(s) from {plan[0][0]}, one iceberg set per year")
+
     print(f" * iceberg mesh: {mesh_dir}")
     print(" * use scaling factors ", list(scaling_factor))
     fmode = "w"
-    for dfile, bfile, dom, gfile, amax, kyears in zip(
-        disch_files, basin_files, domains, geometry_files, ibareamaxs,
-        max_berg_yearss,
-    ):
-        ib = IcebergCalving(
-            dfile,
-            mesh_dir,
-            out_dir,
-            bfile,
-            restart_file,
-            scaling_factor=list(scaling_factor),
-            seed=seed,
-            ibareamax=amax,
-            max_berg_years=kyears,
-            domain=dom,
-            bcavities=bcavities,
-            abg=list(abg),
-            input_type=input_type,
-            mesh_diag_file=mesh_diag_file,
-            geometry_file=gfile,
-            size_from_ice=size_from_ice,
-            length_thickness_ratio=length_thickness_ratio,
-            draft=draft,
-            deep_max_rings=deep_max_rings,
-            carry_over=carry_over,
-            carry_file=carry_file,
-            year=year,
-            calving_season=calving_season,
-            seasonal_max_area=seasonal_max_area,
-        )
-        ib.create_distribution()
-        ib.generate_icebergs(fmode=fmode)
-        fmode = "a"
+    for k, (yr, offset, span) in enumerate(plan):
+        yseed = seed if k == 0 else seed_from_date(yr, 1)
+        for dfile, bfile, dom, gfile, amax, kyears in zip(
+            disch_files, basin_files, domains, geometry_files, ibareamaxs,
+            max_berg_yearss,
+        ):
+            ib = IcebergCalving(
+                dfile,
+                mesh_dir,
+                out_dir,
+                bfile,
+                restart_file,
+                scaling_factor=list(scaling_factor),
+                seed=yseed,
+                ibareamax=amax,
+                max_berg_years=kyears,
+                domain=dom,
+                bcavities=bcavities,
+                abg=list(abg),
+                input_type=input_type,
+                mesh_diag_file=mesh_diag_file,
+                geometry_file=gfile,
+                size_from_ice=size_from_ice,
+                length_thickness_ratio=length_thickness_ratio,
+                draft=draft,
+                deep_max_rings=deep_max_rings,
+                carry_over=carry_over,
+                carry_file=carry_file,
+                year=yr,
+                calving_season=calving_season,
+                seasonal_max_area=seasonal_max_area,
+                calving_day_offset=offset,
+                calving_day_span=span,
+            )
+            ib.create_distribution()
+            ib.generate_icebergs(fmode=fmode)
+            fmode = "a"
 
     lon = os.path.join(out_dir, "icb_longitude.dat")
     with open(lon) as f:

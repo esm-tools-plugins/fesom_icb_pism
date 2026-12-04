@@ -79,6 +79,12 @@ fesom:
     icb_calving_season: discharge
     icb_seasonal_max_area: 10
 
+    # FESOM legs of several years. Default off: one year of discharge is
+    # released in the first year of the leg, whatever its length. Set to the
+    # leg length, every year of the leg gets one year of discharge, released in
+    # that year. Has to match general.nyear.
+    # icb_leg_years: "${general.nyear}"
+
     # Optional size limit for grounded (tidewater) fronts: berg length <= ratio *
     # front thickness. Departs from the observed power law; default: off.
     # icb_length_thickness_ratio: 4.0

@@ -140,6 +140,14 @@ last day of the year is left free (FESOM calves on
 istep > step_per_day * calving_day).  The release days come from a random
 stream of their own, so sizes and positions do not depend on calving_season.
 
+FESOM counts calving_day from the start of the leg.  For a leg of several
+years the set of each year is made separately (generate.generate_iceberg_set
+with leg_years), and calving_day_offset shifts its release days to that year:
+the days before it in the leg.  calving_day_span is the number of days the
+season is spread over, the length of that year, less the last day in the last
+year of the leg.  With calving_season="none" the set of that year is released
+at the offset, in the first time step of its year.
+
 The carry per basin and front type [km³ ice] is kept in a small JSON file
 (default <couple dir>/icb_carry_over.json), one entry per model year:
     {"3382": {"sh|antarctica.16km.nc|1|0": -12.3, ...}, "3383": {...}}
@@ -188,6 +196,8 @@ class IcebergCalving:
         year=None,
         calving_season=None,
         seasonal_max_area=10.0,
+        calving_day_offset=0.0,
+        calving_day_span=364.0,
     ):
         if isinstance(abg, type(None)):
             abg = [50, 15, -90]
@@ -289,6 +299,9 @@ class IcebergCalving:
             0.0 if isinstance(seasonal_max_area, type(None))
             else float(seasonal_max_area)
         )
+        # where in the leg this year's release days lie (see module docstring)
+        self.calving_day_offset = float(calving_day_offset)
+        self.calving_day_span = float(calving_day_span)
         self.disch_records = None     # (time, cells) discharge per input record
         self._record_span = None      # (time, 2) start/end as fraction of a year
         self.season_cdf = {}          # (basin, ftype) -> cdf over the days of the year
@@ -480,16 +493,18 @@ class IcebergCalving:
 
     def _calving_days(self, key, length_km, rng):
         """
-        Release day of each iceberg object in the year (FESOM calving_day).
-        calving_season="none": 0, all calve in the first time step (as before).
+        Release day of each iceberg object in the leg (FESOM calving_day).
+        calving_season="none": calving_day_offset, the first time step of the
+        year (0, the first step of the leg, for a one-year leg).
         "discharge": objects smaller than seasonal_max_area [km2] are released
-        following their group's season, larger ones on any day. The last day
-        of the year is left free, since FESOM calves on
+        following their group's season, larger ones on any day, over
+        calving_day_span days from calving_day_offset. The span leaves the
+        last day of the leg free, since FESOM calves on
         istep > step_per_day * calving_day and needs a step after it.
         """
         n = len(length_km)
         if self.calving_season == "none":
-            return np.zeros(n)
+            return np.full(n, self.calving_day_offset)
         pos = rng.random(n)
         small = np.asarray(length_km) ** 2 < self.seasonal_max_area
         cdf = self.season_cdf.get(tuple(key))
@@ -498,7 +513,7 @@ class IcebergCalving:
             b = np.minimum(np.searchsorted(cdf, rng.random(k), side="right"),
                            cdf.size - 1)
             pos[small] = (b + rng.random(k)) / cdf.size
-        return pos * 364.0
+        return pos * self.calving_day_span + self.calving_day_offset
 
     def _aggregate_groups(self):
         """
@@ -722,7 +737,7 @@ class IcebergCalving:
         # integers: FESOM reads scaling into an INTEGER array
         _save("icb_scaling.dat",   out["scaling"].values.astype(int), fmt="%d")
         _save("icb_felem.dat",     out["felem"].values.astype(int), fmt="%d")
-        if self.calving_season == "none":
+        if self.calving_season == "none" and self.calving_day_offset == 0.0:
             _save("icb_calving_day.dat", np.zeros(len(out["lon"].values)))
         else:
             _save("icb_calving_day.dat", out["cday"].values, fmt="%.4f")

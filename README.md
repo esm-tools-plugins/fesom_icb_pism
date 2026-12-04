@@ -12,6 +12,7 @@ for all `disch_file` entries or a list in the same order.
 |---|---|---|
 | `icb_calving_season` | `none` | Release days: `none` (all calve in the first step) or `discharge` (from the time axis of `disch_file`, e.g. monthly PISM output that was not time-averaged; the icebergs still carry the time mean). |
 | `icb_seasonal_max_area` | `10` | With `discharge`: icebergs smaller than this [km²] follow the season of their basin, larger ones are released on any day. |
+| `icb_leg_years` | off | Length of the FESOM leg in whole years, e.g. `"${general.nyear}"`. Each year of the leg then gets one year of discharge as icebergs, released in that year, with its own carry-over. Off, one year of discharge is released in the first year of the leg, whatever its length. Must match the leg esm_tools runs. |
 | `icb_mesh_dir` | `mesh_dir` | Mesh the icebergs are placed on, if FESOM does not run on `mesh_dir` (e.g. a per-leg submesh). |
 | `ibareamax` (per file) | `400` | Largest berg area [km²]. Observed Antarctic power law holds up to ~10,000 km². |
 | `icb_max_berg_years` (per file) | off | Largest berg of a basin holds at most K years of its discharge. |
@@ -34,7 +35,9 @@ in a python environment of their own (one where pyfesom2 imports), e.g.
         --restart iceberg.restart.ISM --scaling 100,50,10,1,1,1 --cavities 1 \
         --draft deep --calving-season discharge
 
-It writes the seven `icb_*.dat` files and `num_non_melted_icb_file`; see
+For a FESOM leg of several years add `--leg-years N` (and `--leapyear 1` if
+FESOM runs with leap years). It writes the seven `icb_*.dat` files and
+`num_non_melted_icb_file`; see
 `python -m fesom_icb_pism.cli --help` for all options. `-s` keeps packages from
 the user's `~/.local` out of the environment. The plugin step and the command
 line share `fesom_icb_pism/generate.py`, which imports nothing from
